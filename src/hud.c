@@ -752,7 +752,7 @@ hud_new(HUD *h)
 	g_hud = h;
 	h->layer = zwlr_layer_shell_v1_get_layer_surface(h->shell,
 	    h->surface, NULL,
-	    ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "jthub");
+	    ZWLR_LAYER_SHELL_V1_LAYER_TOP, "jthub");
 	zwlr_layer_surface_v1_add_listener(h->layer, &layer_listener, h);
 
 	zwlr_layer_surface_v1_set_anchor(h->layer,

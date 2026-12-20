@@ -13,10 +13,11 @@ no close control \- only the cards.
 .PP
 The scene is a fixed 1012x488 design centred on the output.  It is
 rendered with cairo and Pango and never reflows or scales.  The surface
-uses wlr-layer-shell on the overlay layer but behaves like a popup: it
-takes keyboard focus when it appears, dims the output with a dark
-translucent backdrop, captures pointer input, and a press outside the
-cards dismisses it.
+uses wlr-layer-shell on the overlay layer (above fullscreen windows)
+but behaves like a popup: it takes keyboard focus when it appears,
+dims the output with a dark translucent backdrop, captures pointer
+input, and a press outside the cards dismisses it.
+
 .PP
 The colour scheme follows
 .BR jtsettings :
@@ -73,9 +74,12 @@ cycle the accent through the hue wheel
 .TP
 .B fonts
 re-read /etc/jt/fonts.conf
+.TP
+.B quit
+close the hub
 .PP
 .B jthubctl
-sends these commands.
+sends the accent, rainbow, fonts and quit commands.
 .SH KEYBOARD SHORTCUTS
 .TP
 .B Esc

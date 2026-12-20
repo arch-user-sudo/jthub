@@ -450,6 +450,7 @@ ctl_handle_line(char *line)
 		return true;
 	}
 
+
 	if (!strcmp(line, "rainbow") || !strcmp(line, "accent")) {
 		/* Bare command: report nothing, just consume it. */
 		return false;
