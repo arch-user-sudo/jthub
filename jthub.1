@@ -1,44 +1,108 @@
 .TH JTHUB 1 jthub
 .SH NAME
-jthub \- white-on-transparent Wayland HUD
+jthub \- fixed-size Slab Hub overview HUD for Wayland
 .SH SYNOPSIS
 .B jthub
 .SH DESCRIPTION
 .B jthub
-is a Wayland overlay HUD drawn in the style of an Android lock screen:
-a large clock with the date underneath, and solid usage bars for CPU,
-memory and GPU activity.  The background is fully transparent and all
-glyphs and bars are rendered in plain white.
+draws the Slab Hub Overview as a transparent, non-resizable layer
+surface: the profile and app rail, the clock and date, current weather,
+volume and brightness, now playing, system usage, browser shortcuts and
+the shared five-day weather forecast.  There is no window background and
+no close control \- only the cards.
 .PP
-The composition is a wlr-layer-shell overlay surface sized to the
-output and given an empty input region, so pointers and clicks pass
-straight through to the desktop below.  dwl, sway, hyprland and other
-wlroots-based compositors are supported.
+The scene is a fixed 1012x488 design centred on the output.  It is
+rendered with cairo and Pango and never reflows or scales.  The surface
+uses wlr-layer-shell on the overlay layer but behaves like a popup: it
+takes keyboard focus when it appears, dims the output with a dark
+translucent backdrop, captures pointer input, and a press outside the
+cards dismisses it.
 .PP
-Modules are polled on independent schedules and only the changed
-regions of the surface are re-rasterized and blitted, so the HUD
-stays idle between ticks.
+The colour scheme follows
+.BR jtsettings :
+dark zen surfaces, #404040 frames and one live accent used across the
+hub.  The accent is read from /etc/jt/accent.conf and can be changed at
+runtime over the control socket, including a rainbow mode that cycles
+the hue wheel every eight seconds.
+.PP
+Modules are polled on their own schedules and only changed regions of
+the surface are re-rasterized and blitted, so the HUD stays idle
+between ticks.
+.SH APP RAIL
+The six pills in the left rail launch, from top to bottom:
+.TP
+.B Browser
+the default XDG web browser
+.TP
+.B Terminal
+the default terminal (xdg-terminal-exec, $TERMINAL, or jterm)
+.TP
+.B File
+the default XDG file manager
+.TP
+.B Packages
+.I ~/jarch/jarch
+.TP
+.B Settings
+.I ~/jtupdate/repos/jtsettings/jtsettings
+.PD 0
+.TP
+.B Display
+.BR jtsettings (1)
+.PD
+.PP
+When the launched program is one of the jt tools it receives the hub's
+current accent as its first argument (#RRGGBB), so it opens with the
+same colour the hub is showing.
 .SH CONFIGURATION
 Configuration is compile-time, dwl-style: edit
 .B config.h
 (a copy of
 .BR config.def.h )
-and rebuild.  Layout, fonts, colours, update intervals and the set of
-active modules are all declared there.
+and rebuild.  The design size and the set of active modules are
+declared there.  The interface font is read from /etc/jt/fonts.conf at
+runtime.
+.SH CONTROL SOCKET
+$XDG_RUNTIME_DIR/jthub-ctl.sock accepts one command per line:
+.TP
+.B accent #RRGGBB
+set the live accent (also disables rainbow)
+.TP
+.B rainbow [on|off|toggle]
+cycle the accent through the hue wheel
+.TP
+.B fonts
+re-read /etc/jt/fonts.conf
+.PP
+.B jthubctl
+sends these commands.
 .SH KEYBOARD SHORTCUTS
-None.  The HUD never takes keyboard focus and never intercepts input.
+.TP
+.B Esc
+close the hub.
 .SH FILES
+.TP
+.I /etc/jt/accent.conf
+shared accent colour, polled for live changes
+.TP
+.I /etc/jt/rainbow.conf
+shared rainbow on/off boot flag
+.TP
+.I /etc/jt/fonts.conf
+interface font family
+.TP
+.I ~/.config/jt/profile.config
+weather units and avatar photo
+.TP
+.I ~/.cache/jtlab/weather.json
+current conditions and forecast, written by JTLab and read on startup
 .TP
 .I /proc/stat
 CPU utilisation deltas
 .TP
 .I /proc/meminfo
-memory utilisation (slstatus/htop formula:
-used = total - free - buffers - cached - sreclaimable + shmem)
-.SH BUGS
-The GPU module currently renders a synthetic sine wave as a stand-in
-until a per-vendor sysfs reader is wired in.
+memory utilisation
 .SH SEE ALSO
+.BR jtsettings (1),
 .BR dwl (1),
-.BR sway (1),
-.BR slstatus (1)
+.BR sway (1)

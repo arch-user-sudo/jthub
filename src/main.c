@@ -1,5 +1,6 @@
 /* main.c - entry point */
 #include "hud.h"
+#include "theme.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -22,6 +23,7 @@ shutdown(HUD *h)
 	buffer_destroy(&h->bufs[1]);
 	free(h->mod);
 
+	theme_fini();
 	if (h->dpy)
 		wl_display_disconnect(h->dpy);
 }
@@ -31,6 +33,7 @@ main(void)
 {
 	HUD h = { 0 };
 
+	theme_init();
 	if (!hud_new(&h))
 		return 1;
 	hud_init_modules(&h);

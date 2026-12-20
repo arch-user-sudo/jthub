@@ -3,7 +3,8 @@
  * every module is decoupled behind the Module interface.
  */
 #include "hud.h"
-#include "ui.h"
+#include "theme.h"
+#include "overview.h"
 #include "config.h"
 
 #include <errno.h>
@@ -163,6 +164,230 @@ buffer_destroy(struct Buffer *b)
 
 /* ------------------------------------------------------------------ */
 /* wayland listeners                                                   */
+
+static void
+hud_hover_apply(HUD *h, int idx)
+{
+	if (idx == h->hover_item)
+		return;
+	h->hover_item = idx;
+	overview_item_hover(idx);
+	for (size_t i = 0; i < h->nmod; i++)
+		h->mod[i]->dirty = true;
+}
+
+/* Convert surface coordinates to hub-local and refresh hover state. */
+static void
+hud_hover_update(HUD *h)
+{
+	int idx = -1;
+
+	if (h->nmod > 0)
+		idx = overview_item_hit(h->pointer_x, h->pointer_y,
+		                        h->width, h->height);
+	hud_hover_apply(h, idx);
+}
+
+static void
+pointer_enter(void *data, struct wl_pointer *pointer, uint32_t serial,
+              struct wl_surface *surface, wl_fixed_t sx, wl_fixed_t sy)
+{
+	HUD *h = data;
+
+	(void)pointer; (void)serial; (void)surface;
+	h->pointer_x = wl_fixed_to_double(sx);
+	h->pointer_y = wl_fixed_to_double(sy);
+	hud_hover_update(h);
+}
+
+static void
+pointer_leave(void *data, struct wl_pointer *pointer, uint32_t serial,
+              struct wl_surface *surface)
+{
+	HUD *h = data;
+
+	(void)pointer; (void)serial; (void)surface;
+	h->press_item = -1;
+	hud_hover_apply(h, -1);
+}
+
+static void
+pointer_motion(void *data, struct wl_pointer *pointer, uint32_t time,
+               wl_fixed_t sx, wl_fixed_t sy)
+{
+	HUD *h = data;
+
+	(void)pointer; (void)time;
+	h->pointer_x = wl_fixed_to_double(sx);
+	h->pointer_y = wl_fixed_to_double(sy);
+	hud_hover_update(h);
+}
+
+static void
+pointer_button(void *data, struct wl_pointer *pointer, uint32_t serial,
+               uint32_t time, uint32_t button, uint32_t state)
+{
+	HUD *h = data;
+
+	(void)pointer; (void)serial; (void)time;
+	if (button != 0x110) /* BTN_LEFT */
+		return;
+	if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+		/* Popup behaviour: a press outside the cards dismisses the hub. */
+		if (!overview_contains(h->pointer_x, h->pointer_y,
+		                       h->width, h->height)) {
+			h->running = false;
+			return;
+		}
+		h->press_item = h->hover_item;
+	} else {
+		if (h->press_item >= 0 && h->press_item == h->hover_item) {
+			overview_item_click(h->press_item);
+			for (size_t i = 0; i < h->nmod; i++)
+				h->mod[i]->dirty = true;
+		}
+		h->press_item = -1;
+	}
+}
+
+static void
+pointer_axis(void *data, struct wl_pointer *pointer, uint32_t time,
+             uint32_t axis, wl_fixed_t value)
+{
+	(void)data; (void)pointer; (void)time; (void)axis; (void)value;
+}
+
+static void
+pointer_frame(void *data, struct wl_pointer *pointer)
+{
+	(void)data; (void)pointer;
+}
+
+static void
+pointer_axis_source(void *data, struct wl_pointer *pointer, uint32_t source)
+{
+	(void)data; (void)pointer; (void)source;
+}
+
+static void
+pointer_axis_stop(void *data, struct wl_pointer *pointer, uint32_t time,
+                  uint32_t axis)
+{
+	(void)data; (void)pointer; (void)time; (void)axis;
+}
+
+static void
+pointer_axis_discrete(void *data, struct wl_pointer *pointer, uint32_t axis,
+                      int32_t discrete)
+{
+	(void)data; (void)pointer; (void)axis; (void)discrete;
+}
+
+static const struct wl_pointer_listener pointer_listener = {
+	.enter = pointer_enter,
+	.leave = pointer_leave,
+	.motion = pointer_motion,
+	.button = pointer_button,
+	.axis = pointer_axis,
+	.frame = pointer_frame,
+	.axis_source = pointer_axis_source,
+	.axis_stop = pointer_axis_stop,
+	.axis_discrete = pointer_axis_discrete,
+};
+
+/* Keyboard: the hub only ever wants one key - Escape closes it.  Focus is
+ * on-demand, so this listener only fires after the hub was clicked. */
+static void
+keyboard_keymap(void *data, struct wl_keyboard *kb, uint32_t format,
+                int fd, uint32_t size)
+{
+	(void)data; (void)kb; (void)format; (void)size;
+	close(fd);
+}
+
+static void
+keyboard_enter(void *data, struct wl_keyboard *kb, uint32_t serial,
+               struct wl_surface *surface, struct wl_array *keys)
+{
+	(void)data; (void)kb; (void)serial; (void)surface; (void)keys;
+}
+
+static void
+keyboard_leave(void *data, struct wl_keyboard *kb, uint32_t serial,
+               struct wl_surface *surface)
+{
+	(void)data; (void)kb; (void)serial; (void)surface;
+}
+
+static void
+keyboard_key(void *data, struct wl_keyboard *kb, uint32_t serial,
+             uint32_t time, uint32_t key, uint32_t state)
+{
+	HUD *h = data;
+
+	(void)kb; (void)serial; (void)time;
+	/* evdev KEY_ESC is 1; wayland key codes are evdev + 8. */
+	if (state == WL_KEYBOARD_KEY_STATE_PRESSED && key == 1 + 8)
+		h->running = false;
+}
+
+static void
+keyboard_modifiers(void *data, struct wl_keyboard *kb, uint32_t serial,
+                   uint32_t mods_depressed, uint32_t mods_latched,
+                   uint32_t mods_locked, uint32_t group)
+{
+	(void)data; (void)kb; (void)serial; (void)mods_depressed;
+	(void)mods_latched; (void)mods_locked; (void)group;
+}
+
+static void
+keyboard_repeat_info(void *data, struct wl_keyboard *kb, int32_t rate,
+                     int32_t delay)
+{
+	(void)data; (void)kb; (void)rate; (void)delay;
+}
+
+static const struct wl_keyboard_listener keyboard_listener = {
+	.keymap = keyboard_keymap,
+	.enter = keyboard_enter,
+	.leave = keyboard_leave,
+	.key = keyboard_key,
+	.modifiers = keyboard_modifiers,
+	.repeat_info = keyboard_repeat_info,
+};
+
+static void
+seat_capabilities(void *data, struct wl_seat *seat, uint32_t caps)
+{
+	HUD *h = data;
+
+	if ((caps & WL_SEAT_CAPABILITY_POINTER) && !h->pointer) {
+		h->pointer = wl_seat_get_pointer(seat);
+		wl_pointer_add_listener(h->pointer, &pointer_listener, h);
+	} else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && h->pointer) {
+		wl_pointer_release(h->pointer);
+		h->pointer = NULL;
+	}
+	if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !h->keyboard) {
+		h->keyboard = wl_seat_get_keyboard(seat);
+		wl_keyboard_add_listener(h->keyboard, &keyboard_listener, h);
+	} else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && h->keyboard) {
+		wl_keyboard_release(h->keyboard);
+		h->keyboard = NULL;
+	}
+}
+
+static void
+seat_name(void *data, struct wl_seat *seat, const char *name)
+{
+	(void)data; (void)seat; (void)name;
+}
+
+static const struct wl_seat_listener seat_listener = {
+	.capabilities = seat_capabilities,
+	.name = seat_name,
+};
+
 static void
 registry_global(void *data, struct wl_registry *reg,
                 uint32_t name, const char *iface, uint32_t version)
@@ -175,9 +400,13 @@ registry_global(void *data, struct wl_registry *reg,
 	} else if (!strcmp(iface, wl_shm_interface.name)) {
 		h->shm = wl_registry_bind(reg, name, &wl_shm_interface, 1);
 		wl_shm_add_listener(h->shm, &shm_listener, h);
+	} else if (!strcmp(iface, wl_seat_interface.name)) {
+		h->seat = wl_registry_bind(reg, name, &wl_seat_interface,
+		    version < 5 ? version : 5);
+		wl_seat_add_listener(h->seat, &seat_listener, h);
 	} else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
 		h->shell = wl_registry_bind(reg, name,
-		    &zwlr_layer_shell_v1_interface, 1);
+		    &zwlr_layer_shell_v1_interface, version < 4 ? version : 4);
 	}
 }
 
@@ -194,47 +423,13 @@ static const struct wl_registry_listener registry_listener = {
 
 /* ------------------------------------------------------------------ */
 /* geometry/layout                                                     */
+/* One fixed scene per module, spanning the whole surface: the hub draws
+ * its own centred cards and the dimmed popup backdrop around them. */
 void
 hud_layout(HUD *h)
 {
-	int W = h->width, H = h->height;
-	Module *clock = NULL, *date = NULL;
-	Module *lanes[NUM_MODULES];
-	size_t nl = 0;
-	int lane_w, lane_x, lane_y;
-
-	for (size_t i = 0; i < h->nmod; i++) {
-		Module *m = h->mod[i];
-
-		if (!strcmp(m->name, "clock"))
-			clock = m;
-		else if (!strcmp(m->name, "date"))
-			date = m;
-		else if (m->label)
-			lanes[nl++] = m;
-	}
-
-	if (clock)
-		clock->region = (Region){ 0,
-		    (int)(H * clock_y_frac), W,
-		    (int)ui_font_height(h->cr, clock_font_size, true) + 4 };
-
-	if (date)
-		date->region = (Region){ 0,
-		    (int)(H * date_y_frac), W,
-		    (int)ui_font_height(h->cr, date_font_size, false) + 4 };
-
-	lane_w = (int)(W * lane_ratio);
-	if (lane_w > lane_max_w)
-		lane_w = lane_max_w;
-	if (lane_w < 8)
-		lane_w = 8;
-	lane_x = (W - lane_w) / 2;
-	lane_y = (int)(H * usage_y_frac);
-	for (size_t i = 0; i < nl; i++) {
-		lanes[i]->region = (Region){ lane_x, lane_y, lane_w, lane_h };
-		lane_y += lane_h + lane_v_gap;
-	}
+	for (size_t i = 0; i < h->nmod; i++)
+		h->mod[i]->region = (Region){ 0, 0, h->width, h->height };
 }
 
 /* ------------------------------------------------------------------ */
@@ -412,6 +607,8 @@ hud_init_modules(HUD *h)
 int
 hud_run(HUD *h)
 {
+	struct timespec ts;
+
 	while (h->running) {
 		uint64_t now = mono_ms();
 		uint64_t next = UINT64_MAX;
@@ -424,20 +621,58 @@ hud_run(HUD *h)
 		if (next > now + 1000)
 			next = now + 1000;
 		timeout = next > now ? (int)(next - now) : 0;
+		/* Rainbow mode needs a steady tick to step the hue. */
+		if (rainbow_mode && timeout > 100)
+			timeout = 100;
 
-		struct pollfd pfd = { wl_display_get_fd(h->dpy), POLLIN, 0 };
-		int n = poll(&pfd, 1, timeout);
+		struct pollfd pfds[3];
+		nfds_t npfd = 1;
+		int ctl_fd = theme_ctl_fd();
+		int client_fd = theme_ctl_client_fd();
+
+		pfds[0] = (struct pollfd){ wl_display_get_fd(h->dpy), POLLIN, 0 };
+		if (ctl_fd >= 0)
+			pfds[npfd++] = (struct pollfd){ ctl_fd, POLLIN, 0 };
+		if (client_fd >= 0)
+			pfds[npfd++] = (struct pollfd){ client_fd, POLLIN, 0 };
+
+		int n = poll(pfds, npfd, timeout);
 		if (n < 0) {
 			if (errno == EINTR)
 				continue;
 			fprintf(stderr, "hud: poll: %s\n", strerror(errno));
 			break;
 		}
-		if (n > 0 && wl_display_dispatch(h->dpy) == -1) {
+		if (n > 0 && (pfds[0].revents & POLLIN) &&
+		    wl_display_dispatch(h->dpy) == -1) {
 			fprintf(stderr, "hud: wayland connection lost\n");
 			break;
 		}
+		for (nfds_t i = 1; n > 0 && i < npfd; i++) {
+			if (!(pfds[i].revents & POLLIN))
+				continue;
+			if (pfds[i].fd == ctl_fd) {
+				theme_ctl_accept();
+			} else if (pfds[i].fd == client_fd) {
+				if (theme_ctl_read()) {
+					for (size_t j = 0; j < h->nmod; j++)
+						h->mod[j]->dirty = true;
+					h->pending = true;
+				}
+			}
+		}
 		wl_display_flush(h->dpy);
+
+		if (theme_quit_requested()) {
+			h->running = false;
+			break;
+		}
+
+		clock_gettime(CLOCK_MONOTONIC, &ts);
+		if (theme_tick((double)ts.tv_sec + ts.tv_nsec / 1e9)) {
+			for (size_t j = 0; j < h->nmod; j++)
+				h->mod[j]->dirty = true;
+		}
 
 		now = mono_ms();
 		for (size_t i = 0; i < h->nmod; i++) {
@@ -488,6 +723,9 @@ hud_new(HUD *h)
 {
 	struct sigaction act;
 
+	h->hover_item = -1;
+	h->press_item = -1;
+
 	memset(&act, 0, sizeof act);
 	act.sa_handler = on_signal;
 	sigaction(SIGINT, &act, NULL);
@@ -514,7 +752,7 @@ hud_new(HUD *h)
 	g_hud = h;
 	h->layer = zwlr_layer_shell_v1_get_layer_surface(h->shell,
 	    h->surface, NULL,
-	    ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, "jthub");
+	    ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "jthub");
 	zwlr_layer_surface_v1_add_listener(h->layer, &layer_listener, h);
 
 	zwlr_layer_surface_v1_set_anchor(h->layer,
@@ -524,14 +762,11 @@ hud_new(HUD *h)
 	    ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
 	zwlr_layer_surface_v1_set_exclusive_zone(h->layer, 0);
 	zwlr_layer_surface_v1_set_margin(h->layer, 0, 0, 0, 0);
+	/* Popup-like: take keyboard focus as soon as the hub appears so
+	 * Escape works right away.  The default input region (the whole
+	 * surface) makes outside presses land here and dismiss it. */
 	zwlr_layer_surface_v1_set_keyboard_interactivity(h->layer,
-	    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
-
-	/* pointer/click pass-through: empty input region */
-	struct wl_region *inputs =
-	    wl_compositor_create_region(h->compositor);
-	wl_surface_set_input_region(h->surface, inputs);
-	wl_region_destroy(inputs);
+	    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
 
 	wl_surface_commit(h->surface);
 
@@ -545,6 +780,7 @@ hud_new(HUD *h)
 	 * compositor's real advertisement instead of an empty list. */
 	wl_display_roundtrip(h->dpy);
 	pick_shm_format(h);
+	theme_ctl_start();
 
 	h->running = true;
 

@@ -1,6 +1,6 @@
 # jthub - dwl-styled Makefile
 
-VERSION = 0.1
+VERSION = 0.2
 
 # paths
 PREFIX   ?= /usr/local
@@ -13,11 +13,13 @@ SCANNER   = wayland-scanner
 PKGCONF   = pkg-config
 
 # flags
-CFLAGS   := -std=c99 -Os -Wall -Wextra -Wpedantic \
-            $(shell $(PKGCONF) --cflags wayland-client cairo) \
+PKGS      = wayland-client cairo pangocairo gio-2.0 gio-unix-2.0 \
+            gdk-pixbuf-2.0 json-glib-1.0
+CFLAGS   := -std=c99 -Os -Wall -Wextra -Wpedantic -Wno-format-truncation \
+            $(shell $(PKGCONF) --cflags $(PKGS)) \
             -I. -Isrc -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE
 LDFLAGS  :=
-LDLIBS   := $(shell $(PKGCONF) --libs wayland-client cairo) -lm
+LDLIBS   := $(shell $(PKGCONF) --libs $(PKGS)) -lm
 
 # protocol
 WLR_XML   = protocols/wlr-layer-shell-unstable-v1.xml
@@ -27,15 +29,17 @@ BUILD     = build
 # source lists
 PROTOSRC  = build/wlr-layer-shell-protocol.c
 PROTO_OBJS= build/wlr-layer-shell-protocol.o build/xdg-shell-protocol.o
-CORE_SRCS = src/hud.c src/ui.c src/modules/clock.c src/modules/date.c \
-            src/modules/cpu.c src/modules/memory.c
+CORE_SRCS = src/hud.c src/theme.c src/draw.c src/icons.c src/data.c \
+            src/overview.c src/hub.c
 CORE_OBJS = $(CORE_SRCS:.c=.o) $(PROTO_OBJS)
 
 MAIN      = jthub
+CTL       = jthubctl
 TESTDRAW  = build/testdraw
-CORE_HDRS = src/core.h src/ui.h src/hud.h
+CORE_HDRS = src/core.h src/hud.h src/theme.h src/draw.h src/icons.h \
+            src/data.h src/overview.h src/hub.h
 
-all: config.h $(BUILD)/wlr-layer-shell-client-protocol.h $(MAIN)
+all: config.h $(BUILD)/wlr-layer-shell-client-protocol.h $(MAIN) $(CTL)
 
 # dwl-style: first build copies config.def.h -> config.h if absent
 config.h: config.def.h
@@ -64,6 +68,9 @@ $(BUILD):
 $(MAIN): src/main.o $(CORE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
+$(CTL): jthubctl.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+
 # headless render test (no compositor needed)
 $(TESTDRAW): test_draw.c $(CORE_OBJS) config.h $(CORE_HDRS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ test_draw.c $(CORE_OBJS) $(LDLIBS)
@@ -71,20 +78,14 @@ $(TESTDRAW): test_draw.c $(CORE_OBJS) config.h $(CORE_HDRS)
 testdraw: $(TESTDRAW)
 	./$(TESTDRAW)
 
-# ---------- dependency file for config.h ----------
+# ---------- dependency rules ----------
 # (config.def.h is copied into config.h, and the header deps below keep
-# object files honest when the public structs in core.h/ui.h change.)
-src/main.o: config.h $(CORE_HDRS)
-src/hud.o: config.h $(CORE_HDRS) $(BUILD)/wlr-layer-shell-client-protocol.h
-src/ui.o: config.h $(CORE_HDRS)
-$(BUILD)/wlr-layer-shell-protocol.o: $(BUILD)/wlr-layer-shell-client-protocol.h
-src/modules/clock.o: config.h $(CORE_HDRS)
-src/modules/date.o: config.h $(CORE_HDRS)
-src/modules/cpu.o: config.h $(CORE_HDRS)
-src/modules/memory.o: config.h $(CORE_HDRS)
+# object files honest when the public structs change.)
+src/%.o: src/%.c config.h $(CORE_HDRS)
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f $(CORE_OBJS) src/main.o $(MAIN) $(TESTDRAW)
+	rm -f $(CORE_OBJS) src/main.o $(MAIN) $(CTL) $(TESTDRAW)
 
 distclean: clean
 	rm -rf $(BUILD) config.h
@@ -92,11 +93,13 @@ distclean: clean
 install: all
 	mkdir -p $(DESTDIR)$(BINDIR)
 	install -m755 $(MAIN) $(DESTDIR)$(BINDIR)/$(MAIN)
+	install -m755 $(CTL) $(DESTDIR)$(BINDIR)/$(CTL)
 	mkdir -p $(DESTDIR)$(MANDIR)
 	install -m644 $(MAIN).1 $(DESTDIR)$(MANDIR)/$(MAIN).1
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(MAIN)
+	rm -f $(DESTDIR)$(BINDIR)/$(CTL)
 	rm -f $(DESTDIR)$(MANDIR)/$(MAIN).1
 
 .PHONY: all clean distclean install uninstall testdraw

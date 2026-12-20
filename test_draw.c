@@ -1,18 +1,19 @@
 /* test_draw.c - headless render to PNG (no compositor required).
  * Build: make testdraw && ./build/testdraw
- * Produces /tmp/hudtest.png showing the HUD as it would appear on screen.
- * Validates modules, layout, cairo rendering and memory/CPU math against
- * live /proc data.  Transparent background, white text/bars. */
+ * Produces /tmp/hudtest.png with the hub centred on a desktop-like
+ * backdrop so contrast and spacing can be inspected without a session.
+ */
 #include "hud.h"
+#include "theme.h"
+#include "overview.h"
 #include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
-#define TEST_W 1920
-#define TEST_H 1080
+#define TEST_W 1280
+#define TEST_H 720
 
 int
 main(void)
@@ -23,6 +24,7 @@ main(void)
 	memset(&h, 0, sizeof h);
 	h.running = true;
 
+	theme_init();
 	hud_init_modules(&h);
 	if (h.nmod == 0) {
 		fprintf(stderr, "testdraw: no modules\n");
@@ -42,9 +44,28 @@ main(void)
 
 	hud_layout(&h);
 
+	/* desktop-like backdrop */
+	{
+		cairo_pattern_t *pat = cairo_pattern_create_linear(0, 0, 0, TEST_H);
+
+		cairo_pattern_add_color_stop_rgb(pat, 0.0, 0.13, 0.15, 0.18);
+		cairo_pattern_add_color_stop_rgb(pat, 1.0, 0.05, 0.06, 0.08);
+		cairo_set_source(h.cr, pat);
+		cairo_paint(h.cr);
+		cairo_pattern_destroy(pat);
+	}
+
 	/* first snapshot (simulates the first scheduler tick) */
 	for (i = 0; i < h.nmod; i++)
 		h.mod[i]->update(h.mod[i]);
+
+	/* optional hover preview for eyeballing the pointer states */
+	{
+		const char *hv = getenv("JTHUB_TEST_HOVER");
+
+		if (hv)
+			overview_item_hover(atoi(hv));
+	}
 
 	/* force everything dirty for the single frame */
 	for (i = 0; i < h.nmod; i++)
@@ -69,6 +90,7 @@ main(void)
 		cairo_destroy(h.cr);
 	if (h.cbuf)
 		cairo_surface_destroy(h.cbuf);
+	theme_fini();
 
 	printf("wrote /tmp/hudtest.png (%dx%d)\n", TEST_W, TEST_H);
 	return 0;

@@ -19,7 +19,15 @@ typedef struct HUD {
 	struct wl_registry           *reg;
 	struct wl_compositor         *compositor;
 	struct wl_shm                *shm;
+	struct wl_seat               *seat;
+	struct wl_pointer            *pointer;
+	struct wl_keyboard           *keyboard;
 	struct zwlr_layer_shell_v1    *shell;
+
+	/* pointer state, in surface coordinates */
+	double pointer_x, pointer_y;
+	int    hover_item;
+	int    press_item;
 
 /* surface / layer */
 	struct wl_surface            *surface;

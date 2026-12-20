@@ -2,7 +2,9 @@
 #ifndef CORE_H
 #define CORE_H
 
+#ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include <stdbool.h>
 #include <stdint.h>
