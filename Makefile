@@ -1,5 +1,3 @@
-# jthub - dwl-styled Makefile
-
 VERSION = 0.2
 
 # paths
@@ -15,7 +13,7 @@ PKGCONF   = pkg-config
 # flags
 PKGS      = wayland-client cairo pangocairo gio-2.0 gio-unix-2.0 \
             gdk-pixbuf-2.0 json-glib-1.0
-CFLAGS   := -std=c99 -Os -Wall -Wextra -Wpedantic -Wno-format-truncation \
+CFLAGS   := -std=c99 -O2 -march=native -Wall -Wextra -Wpedantic -Wno-format-truncation \
             $(shell $(PKGCONF) --cflags $(PKGS)) \
             -I. -Isrc -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE
 LDFLAGS  :=
