@@ -219,10 +219,19 @@ draw_body(cairo_t *cr, Icon ic)
 		break;
 
 	case ICON_THEME_MOON:
-		cairo_move_to(cr, 15.5, 3.2);
-		cairo_arc(cr, 12, 12, 8.6, -M_PI * 0.42, M_PI * 0.42);
-		cairo_arc(cr, 15.2, 11.4, 6.8, M_PI * 0.38, -M_PI * 0.34);
+		/* Crescent: the outer disc with an offset disc subtracted. Clipping
+		 * to the outer disc lets the even-odd fill carve the bite exactly,
+		 * so both edges are true circles and the glyph stays centred on the
+		 * grid -- hand-picked arc endpoints left chord segments between the
+		 * two outlines and pushed the shape off-centre. */
+		cairo_save(cr);
+		cairo_arc(cr, 12, 12, 8.6, 0, TAU);
+		cairo_clip(cr);
+		cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+		cairo_arc(cr, 15.2, 11.4, 6.8, 0, TAU);
+		cairo_arc(cr, 12, 12, 8.6, 0, TAU);
 		cairo_fill(cr);
+		cairo_restore(cr);
 		break;
 
 	case ICON_THEME_SUN:
