@@ -46,6 +46,9 @@ typedef struct HUD {
 	int           cur;       /* index of the buffer currently committed */
 	bool          pending;   /* a redraw is waiting on a free buffer */
 
+	/* frame pacing: no paint while the last commit's callback is in flight */
+	struct wl_callback *frame_cb;
+
 	/* canvas: the authoritative scene, ARGB32, width*height*4 bytes.
 	 * Dirty regions are re-rasterized here, then blitted into whichever
 	 * wl_buffer is next to commit.  It is never aliased to a wl_buffer,

@@ -267,6 +267,28 @@ accent_load_default(void)
 		accent_set(rgb);
 }
 
+/* Mirror the toggle into the shared boot flag, exactly like jtsettings:
+ * jtgreeter and the rest of the session read it at startup. */
+static int
+rainbow_system_write(int on)
+{
+	FILE *f;
+	int ok;
+
+	if (mkdir("/etc/jt", 0755) != 0 && errno != EEXIST)
+		return 0;
+	f = fopen(RAINBOW_CONF_PATH, "w");
+	if (!f)
+		return 0;
+	fprintf(f, "rainbow=%s\n", on ? "on" : "off");
+	ok = ferror(f) == 0;
+	if (fclose(f) != 0)
+		ok = 0;
+	if (ok)
+		chmod(RAINBOW_CONF_PATH, 0666);
+	return ok;
+}
+
 static void
 rainbow_load_default(void)
 {
@@ -421,6 +443,7 @@ ctl_handle_line(char *line)
 		else
 			return false;
 		rainbow_set(on, mono_sec());
+		rainbow_system_write(rainbow_mode);
 		return true;
 	}
 
@@ -435,6 +458,7 @@ ctl_handle_line(char *line)
 			if (rainbow_mode)
 				rainbow_set(0, mono_sec());
 			accent_set(rgb);
+			rainbow_system_write(0);
 			return true;
 		}
 		return false;
@@ -668,8 +692,4 @@ theme_quit_requested(void)
 	return q;
 }
 
-void
-theme_rainbow_toggle(void)
-{
-	rainbow_set(!rainbow_mode, mono_sec());
-}
+

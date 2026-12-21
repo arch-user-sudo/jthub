@@ -67,9 +67,6 @@ bool theme_tick(double now);
 /* One-shot: a "quit" command arrived on the control socket. */
 bool theme_quit_requested(void);
 
-/* Flip rainbow mode from inside the hub (the profile theme button). */
-void theme_rainbow_toggle(void);
-
 const char *theme_font_family(void);
 
 /* Live control socket, integrated into the HUD poll loop. */

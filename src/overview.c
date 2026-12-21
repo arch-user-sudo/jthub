@@ -429,6 +429,23 @@ launch_url(const char *url)
 	launch_argv(argv);
 }
 
+/* The bar owns the system-wide rainbow state: ask it, exactly like
+ * jtsettings does, and let its broadcast come back over our socket. */
+static void
+launch_rainbow_toggle(void)
+{
+	char buf[512], *argv[4];
+	const char *prog = prog_path("jtlabctl", buf, sizeof buf);
+
+	if (!prog)
+		return;
+	argv[0] = (char *)prog;
+	argv[1] = "rainbow";
+	argv[2] = "toggle";
+	argv[3] = NULL;
+	launch_argv(argv);
+}
+
 static void
 launch_screenshot(void)
 {
@@ -543,7 +560,7 @@ overview_item_click(int id)
 	} else if (id == OV_ITEM_MEDIA_NEXT) {
 		data_media_action(MEDIA_NEXT);
 	} else if (id == OV_ITEM_PROFILE_THEME) {
-		theme_rainbow_toggle();
+		launch_rainbow_toggle();
 	} else if (id == OV_ITEM_PROFILE_SHOT) {
 		launch_screenshot();
 	} else if (id == OV_ITEM_PROFILE_LOCK) {

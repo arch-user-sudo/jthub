@@ -486,6 +486,32 @@ static const struct zwlr_layer_surface_v1_listener layer_listener = {
 /* ------------------------------------------------------------------ */
 /* painting                                                            */
 static void
+frame_done(void *data, struct wl_callback *cb, uint32_t time)
+{
+	HUD *h = data;
+
+	(void)time;
+	wl_callback_destroy(cb);
+	h->frame_cb = NULL;
+}
+
+static const struct wl_callback_listener frame_listener = {
+	.done = frame_done,
+};
+
+/* Ask for the next frame's callback before committing, so a repaint is only
+ * started once the previous one has been presented (jtsettings does the
+ * same).  The callback arriving on the wayland fd wakes the poll loop. */
+static void
+request_frame(HUD *h)
+{
+	if (!h->surface || h->frame_cb)
+		return;
+	h->frame_cb = wl_surface_frame(h->surface);
+	wl_callback_add_listener(h->frame_cb, &frame_listener, h);
+}
+
+static void
 blit_region(HUD *h, struct Buffer *b, const Region *r)
 {
 	cairo_surface_t *sc = cairo_get_target(h->cr);
@@ -566,6 +592,7 @@ hud_paint(HUD *h)
 	for (size_t i = 0; i < nd; i++)
 		wl_surface_damage_buffer(h->surface,
 		    damage[i].x, damage[i].y, damage[i].w, damage[i].h);
+	request_frame(h);
 	wl_surface_commit(h->surface);
 	b->busy = true;
 	h->cur = idx;
@@ -685,18 +712,14 @@ hud_run(HUD *h)
 			m->next_ms = now + m->interval_ms;
 		}
 
-		if (h->pending) {
+		bool any = h->pending;
+		for (size_t i = 0; !any && i < h->nmod; i++)
+			if (h->mod[i]->dirty)
+				any = true;
+		/* Frame-paced: never paint while the previous frame is pending. */
+		if (any && !h->frame_cb) {
 			h->pending = false;
 			hud_paint(h);
-		} else {
-			bool any = false;
-			for (size_t i = 0; i < h->nmod; i++)
-				if (h->mod[i]->dirty) {
-					any = true;
-					break;
-				}
-			if (any)
-				hud_paint(h);
 		}
 	}
 	return 0;

@@ -9,6 +9,9 @@
 static void
 shutdown(HUD *h)
 {
+	if (h->frame_cb)
+		wl_callback_destroy(h->frame_cb);
+
 	for (size_t i = 0; i < h->nmod; i++) {
 		if (h->mod[i]->fini)
 			h->mod[i]->fini(h->mod[i]); /* frees m->priv */
