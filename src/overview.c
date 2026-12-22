@@ -18,6 +18,7 @@
 #include "draw.h"
 #include "icons.h"
 #include "theme.h"
+#include "toplevel.h"
 
 #include <errno.h>
 #include <gio/gio.h>
@@ -26,6 +27,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -329,15 +332,79 @@ xdg_default_exe(const char *type_or_scheme, char *out, size_t n, bool *jt)
 	return true;
 }
 
+static uint64_t
+now_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
+}
+
+/* Send one line to a companion app's control socket.  A missing socket just
+ * means the app is not running. */
+static bool
+app_socket_send(const char *app, const char *msg)
+{
+	struct sockaddr_un addr = { .sun_family = AF_UNIX };
+	const char *rt = getenv("XDG_RUNTIME_DIR");
+	char path[256];
+	size_t len = strlen(msg), off = 0;
+	int fd;
+
+	if (rt && rt[0])
+		snprintf(path, sizeof path, "%s/%s-ctl.sock", rt, app);
+	else
+		snprintf(path, sizeof path, "/tmp/%s-ctl-%u.sock", app,
+		         (unsigned)getuid());
+	if (strlen(path) >= sizeof addr.sun_path)
+		return false;
+	memcpy(addr.sun_path, path, strlen(path) + 1);
+
+	fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return false;
+	if (connect(fd, (struct sockaddr *)&addr, sizeof addr) < 0) {
+		close(fd);
+		return false;
+	}
+	while (off < len) {
+		ssize_t n = write(fd, msg + off, len - off);
+
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		if (n == 0)
+			break;
+		off += (size_t)n;
+	}
+	close(fd);
+	return off == len;
+}
+
+/* Resolve jtsettings, preferring the working copy like the Settings button. */
+static const char *
+settings_prog(const char *home, char *buf, size_t n)
+{
+	snprintf(buf, n, "%s/jtupdate/repos/jtsettings/jtsettings", home);
+	if (access(buf, X_OK) == 0)
+		return buf;
+	return prog_path("jtsettings", buf, n);
+}
+
 static void
 launch_app(int index)
 {
 	char accent[16];
 	char buf[512], home[512];
-	char *argv[4];
+	char *argv[6];
 	const char *home_env = getenv("HOME");
 	const char *prog;
 	bool jt = false;
+	int n;
+	static uint64_t last_settings_ms, last_display_ms;
 
 	snprintf(accent, sizeof accent, "#%06X", accent_rgb & 0xFFFFFF);
 	snprintf(home, sizeof home, "%s", home_env && *home_env ? home_env : "/");
@@ -392,24 +459,40 @@ launch_app(int index)
 		}
 		break;
 
-	case 4: /* Settings - prefer the working copy */
-		snprintf(buf, sizeof buf, "%s/jtupdate/repos/jtsettings/jtsettings",
-		         home);
-		if (access(buf, X_OK) == 0) {
-			argv[0] = buf; argv[1] = accent; argv[2] = NULL;
-		} else if ((prog = prog_path("jtsettings", buf, sizeof buf))) {
-			argv[0] = (char *)prog; argv[1] = accent; argv[2] = NULL;
-		} else {
+	case 4: /* Settings - focus the open window, else launch it */
+		if (toplevel_focus("jtsettings"))
 			return;
-		}
+		if (now_ms() - last_settings_ms <= 1500)
+			return;
+		last_settings_ms = now_ms();
+		if (!(prog = settings_prog(home, buf, sizeof buf)))
+			return;
+		n = 0;
+		argv[n++] = (char *)prog;
+		argv[n++] = accent;
+		if (rainbow_mode)
+			argv[n++] = "rainbow";
+		argv[n] = NULL;
 		break;
 
-	case 5: /* Display */
-		if ((prog = prog_path("jtsettings", buf, sizeof buf))) {
-			argv[0] = (char *)prog; argv[1] = accent; argv[2] = NULL;
-		} else {
+	case 5: /* Display - jtsettings' display page */
+		if (toplevel_focus("jtsettings")) {
+			app_socket_send("jtsettings", "page displays\n");
 			return;
 		}
+		if (now_ms() - last_display_ms <= 1500)
+			return;
+		last_display_ms = now_ms();
+		if (!(prog = settings_prog(home, buf, sizeof buf)))
+			return;
+		n = 0;
+		argv[n++] = (char *)prog;
+		argv[n++] = accent;
+		if (rainbow_mode)
+			argv[n++] = "rainbow";
+		argv[n++] = "--page";
+		argv[n++] = "displays";
+		argv[n] = NULL;
 		break;
 
 	default:

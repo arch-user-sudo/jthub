@@ -5,6 +5,7 @@
 #include "hud.h"
 #include "theme.h"
 #include "overview.h"
+#include "toplevel.h"
 #include "config.h"
 
 #include <errno.h>
@@ -394,6 +395,8 @@ registry_global(void *data, struct wl_registry *reg,
 {
 	HUD *h = data;
 
+	if (toplevel_registry_global(reg, name, iface, version))
+		return;
 	if (!strcmp(iface, wl_compositor_interface.name)) {
 		h->compositor = wl_registry_bind(reg, name,
 		    &wl_compositor_interface, version < 4 ? version : 4);
@@ -403,6 +406,7 @@ registry_global(void *data, struct wl_registry *reg,
 	} else if (!strcmp(iface, wl_seat_interface.name)) {
 		h->seat = wl_registry_bind(reg, name, &wl_seat_interface,
 		    version < 5 ? version : 5);
+		toplevel_set_seat(h->seat);
 		wl_seat_add_listener(h->seat, &seat_listener, h);
 	} else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
 		h->shell = wl_registry_bind(reg, name,

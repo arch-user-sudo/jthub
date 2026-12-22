@@ -138,9 +138,15 @@ draw_body(cairo_t *cr, Icon ic)
 		break;
 
 	case ICON_GEAR:
-		circle(cr, 12, 12, 3.3);
+		/* Same gear as JTLab's settings icon: eight teeth radiating
+		 * from a ring with a hollow hub. */
+		cairo_set_line_width(cr, 2.2);
+		rays(cr, 12, 12, 4.4, 7.4, 8, 0.0);
 		cairo_stroke(cr);
-		rays(cr, 12, 12, 5.8, 8.6, 8, 0.0);
+		cairo_set_line_width(cr, 1.5);
+		circle(cr, 12, 12, 5.2);
+		cairo_stroke(cr);
+		circle(cr, 12, 12, 2.0);
 		cairo_stroke(cr);
 		break;
 

@@ -21,14 +21,18 @@ LDLIBS   := $(shell $(PKGCONF) --libs $(PKGS)) -lm
 
 # protocol
 WLR_XML   = protocols/wlr-layer-shell-unstable-v1.xml
+FOREIGN_XML = protocols/wlr-foreign-toplevel-management-unstable-v1.xml
 XDG_XML   = $(shell $(PKGCONF) --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml
 BUILD     = build
 
 # source lists
 PROTOSRC  = build/wlr-layer-shell-protocol.c
-PROTO_OBJS= build/wlr-layer-shell-protocol.o build/xdg-shell-protocol.o
+FOREIGN_SRC = build/wlr-foreign-toplevel-management-protocol.c
+FOREIGN_HDR = build/wlr-foreign-toplevel-management-client-protocol.h
+PROTO_OBJS= build/wlr-layer-shell-protocol.o build/xdg-shell-protocol.o \
+            build/wlr-foreign-toplevel-management-protocol.o
 CORE_SRCS = src/hud.c src/theme.c src/draw.c src/icons.c src/data.c \
-            src/overview.c src/hub.c
+            src/overview.c src/hub.c src/toplevel.c
 CORE_OBJS = $(CORE_SRCS:.c=.o) $(PROTO_OBJS)
 
 MAIN      = jthub
@@ -37,7 +41,8 @@ TESTDRAW  = build/testdraw
 CORE_HDRS = src/core.h src/hud.h src/theme.h src/draw.h src/icons.h \
             src/data.h src/overview.h src/hub.h
 
-all: config.h $(BUILD)/wlr-layer-shell-client-protocol.h $(MAIN) $(CTL)
+all: config.h $(BUILD)/wlr-layer-shell-client-protocol.h $(FOREIGN_HDR) \
+     $(MAIN) $(CTL)
 
 # dwl-style: first build copies config.def.h -> config.h if absent
 config.h: config.def.h
@@ -57,6 +62,15 @@ $(BUILD)/xdg-shell-protocol.c: | $(BUILD)
 	$(SCANNER) private-code < $(XDG_XML) > $@
 
 $(BUILD)/xdg-shell-protocol.o: $(BUILD)/xdg-shell-protocol.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(FOREIGN_HDR): $(FOREIGN_XML) | $(BUILD)
+	$(SCANNER) client-header < $< > $@
+
+$(FOREIGN_SRC): $(FOREIGN_XML) | $(BUILD)
+	$(SCANNER) private-code < $< > $@
+
+$(BUILD)/wlr-foreign-toplevel-management-protocol.o: $(FOREIGN_SRC) $(FOREIGN_HDR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD):
@@ -79,6 +93,7 @@ testdraw: $(TESTDRAW)
 # ---------- dependency rules ----------
 # (config.def.h is copied into config.h, and the header deps below keep
 # object files honest when the public structs change.)
+src/toplevel.o: $(FOREIGN_HDR)
 src/%.o: src/%.c config.h $(CORE_HDRS)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
