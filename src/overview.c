@@ -404,7 +404,7 @@ launch_app(int index)
 	const char *prog;
 	bool jt = false;
 	int n;
-	static uint64_t last_settings_ms, last_display_ms;
+	static uint64_t last_settings_ms, last_display_ms, last_packages_ms;
 
 	snprintf(accent, sizeof accent, "#%06X", accent_rgb & 0xFFFFFF);
 	snprintf(home, sizeof home, "%s", home_env && *home_env ? home_env : "/");
@@ -448,15 +448,22 @@ launch_app(int index)
 		}
 		break;
 
-	case 3: /* Packages */
-		snprintf(buf, sizeof buf, "%s/jarch/jarch", home);
-		if (access(buf, X_OK) == 0) {
-			argv[0] = buf; argv[1] = accent; argv[2] = NULL;
-		} else if ((prog = prog_path("jarch", buf, sizeof buf))) {
-			argv[0] = (char *)prog; argv[1] = accent; argv[2] = NULL;
-		} else {
+	case 3: /* Packages - focus the open window, else launch it */
+		if (toplevel_focus("jarch"))
 			return;
-		}
+		if (now_ms() - last_packages_ms <= 1500)
+			return;
+		last_packages_ms = now_ms();
+		snprintf(buf, sizeof buf, "%s/jarch/jarch", home);
+		if (access(buf, X_OK) != 0 &&
+		    !(prog = prog_path("jarch", buf, sizeof buf)))
+			return;
+		n = 0;
+		argv[n++] = buf;
+		argv[n++] = accent;
+		if (rainbow_mode)
+			argv[n++] = "rainbow";
+		argv[n] = NULL;
 		break;
 
 	case 4: /* Settings - focus the open window, else launch it */
