@@ -296,8 +296,9 @@ static const struct wl_pointer_listener pointer_listener = {
 	.axis_discrete = pointer_axis_discrete,
 };
 
-/* Keyboard: the hub only ever wants one key - Escape closes it.  Focus is
- * on-demand, so this listener only fires after the hub was clicked. */
+/* Keyboard: the hub only ever wants one key - Escape closes it.  The layer
+ * surface takes the keyboard exclusively while mapped, so this listener
+ * fires without a prior click. */
 static void
 keyboard_keymap(void *data, struct wl_keyboard *kb, uint32_t format,
                 int fd, uint32_t size)
@@ -327,8 +328,9 @@ keyboard_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 	HUD *h = data;
 
 	(void)kb; (void)serial; (void)time;
-	/* evdev KEY_ESC is 1; wayland key codes are evdev + 8. */
-	if (state == WL_KEYBOARD_KEY_STATE_PRESSED && key == 1 + 8)
+	/* wl_keyboard.key carries the raw evdev code (clients add the 8
+	 * offset themselves when feeding xkb): KEY_ESC is 1. */
+	if (state == WL_KEYBOARD_KEY_STATE_PRESSED && key == 1)
 		h->running = false;
 }
 
@@ -793,7 +795,7 @@ hud_new(HUD *h)
 	 * Escape works right away.  The default input region (the whole
 	 * surface) makes outside presses land here and dismiss it. */
 	zwlr_layer_surface_v1_set_keyboard_interactivity(h->layer,
-	    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+	    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
 
 	wl_surface_commit(h->surface);
 
