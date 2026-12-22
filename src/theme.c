@@ -682,6 +682,15 @@ theme_tick(double now)
 	return changed;
 }
 
+/* Ask the hub to close, exactly like a "quit" on the control socket.
+ * Actions that launch a full-screen tool (the screenshot selector) use
+ * this so the hub does not sit in the way. */
+void
+theme_request_quit(void)
+{
+	ctl_quit = true;
+}
+
 /* One-shot: true when a "quit" arrived on the control socket. */
 bool
 theme_quit_requested(void)

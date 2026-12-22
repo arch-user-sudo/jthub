@@ -64,6 +64,9 @@ void theme_fini(void);
  * when the palette changed and the caller should repaint. */
 bool theme_tick(double now);
 
+/* Ask the hub to close on the next loop iteration. */
+void theme_request_quit(void);
+
 /* One-shot: a "quit" command arrived on the control socket. */
 bool theme_quit_requested(void);
 

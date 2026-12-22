@@ -536,16 +536,30 @@ launch_rainbow_toggle(void)
 	launch_argv(argv);
 }
 
-static void
+/* Start a screenshot.  Returns true when a tool was launched, so the
+ * caller can close the hub out of its way. */
+static bool
 launch_screenshot(void)
 {
 	const char *home = getenv("HOME");
-	char dir[512], path[640], stamp[32], *argv[4];
+	char buf[512], dir[512], path[640], stamp[32], *argv[4];
 	struct timespec ts;
 	struct tm tm;
+	const char *prog;
 
+	/* JTLab owns the interactive region selector: ask it over its
+	 * control socket instead of grabbing the screen ourselves. */
+	if ((prog = prog_path("jtlabctl", buf, sizeof buf))) {
+		argv[0] = (char *)prog;
+		argv[1] = "screenshot";
+		argv[2] = NULL;
+		launch_argv(argv);
+		return true;
+	}
+
+	/* No bar to ask: fall back to a plain full-output grab. */
 	if (!home || !*home)
-		return;
+		return false;
 	clock_gettime(CLOCK_REALTIME, &ts);
 	localtime_r(&ts.tv_sec, &tm);
 	strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", &tm);
@@ -556,6 +570,7 @@ launch_screenshot(void)
 	argv[1] = path;
 	argv[2] = NULL;
 	launch_argv(argv);
+	return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -652,13 +667,30 @@ overview_item_click(int id)
 	} else if (id == OV_ITEM_PROFILE_THEME) {
 		launch_rainbow_toggle();
 	} else if (id == OV_ITEM_PROFILE_SHOT) {
-		launch_screenshot();
+		/* Close the hub so it is not in the captured frame or in the
+		 * way of the region selector. */
+		if (launch_screenshot())
+			theme_request_quit();
 	} else if (id == OV_ITEM_PROFILE_LOCK) {
-		char *argv[3];
+		char accent[16], buf[512], *argv[4];
+		const char *prog;
+		static uint64_t last_lock_ms;
 
-		argv[0] = "loginctl";
-		argv[1] = "lock-session";
-		argv[2] = NULL;
+		if (now_ms() - last_lock_ms <= 1500)
+			return;
+		last_lock_ms = now_ms();
+		snprintf(accent, sizeof accent, "#%06X",
+		         accent_rgb & 0xFFFFFF);
+		if ((prog = prog_path("jtgreeter", buf, sizeof buf))) {
+			argv[0] = (char *)prog;
+			argv[1] = "--lock";
+			argv[2] = accent;
+			argv[3] = NULL;
+		} else {
+			argv[0] = "loginctl";
+			argv[1] = "lock-session";
+			argv[2] = NULL;
+		}
 		launch_argv(argv);
 	}
 }
