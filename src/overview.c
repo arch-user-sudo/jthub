@@ -394,7 +394,10 @@ settings_prog(const char *home, char *buf, size_t n)
 	return prog_path("jtsettings", buf, n);
 }
 
-static void
+/* Launch the app behind a pill, or raise it if it is already open.
+ * Returns true when something was actually done, so the caller can close
+ * the hub out of the way. */
+static bool
 launch_app(int index)
 {
 	char accent[16];
@@ -435,7 +438,7 @@ launch_app(int index)
 		           (prog = prog_path("xterm", buf, sizeof buf))) {
 			argv[0] = (char *)prog; argv[1] = NULL;
 		} else {
-			return;
+			return false;
 		}
 		break;
 
@@ -450,14 +453,14 @@ launch_app(int index)
 
 	case 3: /* Packages - focus the open window, else launch it */
 		if (toplevel_focus("jarch"))
-			return;
+			return true;
 		if (now_ms() - last_packages_ms <= 1500)
-			return;
+			return false;
 		last_packages_ms = now_ms();
 		snprintf(buf, sizeof buf, "%s/jarch/jarch", home);
 		if (access(buf, X_OK) != 0 &&
 		    !(prog = prog_path("jarch", buf, sizeof buf)))
-			return;
+			return false;
 		n = 0;
 		argv[n++] = buf;
 		argv[n++] = accent;
@@ -468,12 +471,12 @@ launch_app(int index)
 
 	case 4: /* Settings - focus the open window, else launch it */
 		if (toplevel_focus("jtsettings"))
-			return;
+			return true;
 		if (now_ms() - last_settings_ms <= 1500)
-			return;
+			return false;
 		last_settings_ms = now_ms();
 		if (!(prog = settings_prog(home, buf, sizeof buf)))
-			return;
+			return false;
 		n = 0;
 		argv[n++] = (char *)prog;
 		argv[n++] = accent;
@@ -485,13 +488,13 @@ launch_app(int index)
 	case 5: /* Display - jtsettings' display page */
 		if (toplevel_focus("jtsettings")) {
 			app_socket_send("jtsettings", "page displays\n");
-			return;
+			return true;
 		}
 		if (now_ms() - last_display_ms <= 1500)
-			return;
+			return false;
 		last_display_ms = now_ms();
 		if (!(prog = settings_prog(home, buf, sizeof buf)))
-			return;
+			return false;
 		n = 0;
 		argv[n++] = (char *)prog;
 		argv[n++] = accent;
@@ -503,12 +506,13 @@ launch_app(int index)
 		break;
 
 	default:
-		return;
+		return false;
 	}
 	launch_argv(argv);
+	return true;
 }
 
-static void
+static bool
 launch_url(const char *url)
 {
 	char *argv[4];
@@ -517,6 +521,7 @@ launch_url(const char *url)
 	argv[1] = (char *)url;
 	argv[2] = NULL;
 	launch_argv(argv);
+	return true;
 }
 
 /* The bar owns the system-wide rainbow state: ask it, exactly like
@@ -655,9 +660,13 @@ void
 overview_item_click(int id)
 {
 	if (id >= OV_ITEM_APP0 && id <= OV_ITEM_APP5) {
-		launch_app(id - OV_ITEM_APP0);
+		/* The hub has done its job once the app is up (or raised), so
+		 * get out of its way. */
+		if (launch_app(id - OV_ITEM_APP0))
+			theme_request_quit();
 	} else if (id >= OV_ITEM_LINK0 && id <= OV_ITEM_LINK5) {
-		launch_url(g_links[id - OV_ITEM_LINK0].url);
+		if (launch_url(g_links[id - OV_ITEM_LINK0].url))
+			theme_request_quit();
 	} else if (id == OV_ITEM_MEDIA_PREV) {
 		data_media_action(MEDIA_PREV);
 	} else if (id == OV_ITEM_MEDIA_PLAY) {
