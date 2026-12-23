@@ -474,6 +474,12 @@ layer_configure(void *data, struct zwlr_layer_surface_v1 *layer,
 		h->cbuf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32,
 		                                      h->width, h->height);
 		h->cr = cairo_create(h->cbuf);
+		cairo_font_options_t *font_opts = cairo_font_options_create();
+		cairo_font_options_set_hint_style(font_opts, CAIRO_HINT_STYLE_NONE);
+		cairo_font_options_set_hint_metrics(font_opts, CAIRO_HINT_METRICS_OFF);
+		cairo_font_options_set_antialias(font_opts, CAIRO_ANTIALIAS_GRAY);
+		cairo_set_font_options(h->cr, font_opts);
+		cairo_font_options_destroy(font_opts);
 		h->cur = 0;
 		hud_layout(h);
 

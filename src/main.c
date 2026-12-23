@@ -1,10 +1,12 @@
 /* main.c - entry point */
 #include "hud.h"
+#include "overview.h"
 #include "theme.h"
 #include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void
 shutdown(HUD *h)
@@ -32,10 +34,14 @@ shutdown(HUD *h)
 }
 
 int
-main(void)
+main(int argc, char **argv)
 {
 	HUD h = { 0 };
 
+	for (int i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "--scale") && i + 1 < argc)
+			overview_set_scale(atof(argv[++i]));
+	}
 	theme_init();
 	if (!hud_new(&h))
 		return 1;

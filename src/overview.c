@@ -610,11 +610,38 @@ overview_item_rect(int id, int *x, int *y, int *w, int *h)
 	}
 }
 
+/* Scale of the cards; shrunk to fit when the surface is too small. */
+static double g_scale = 1.0;
+
+void
+overview_set_scale(double scale)
+{
+	g_scale = scale > 0 ? scale : 1.0;
+}
+
+static double
+overview_scale(int surface_w, int surface_h)
+{
+	double fit_w = (double)surface_w / OVERVIEW_W;
+	double fit_h = (double)surface_h / OVERVIEW_H;
+	double fit = fit_w < fit_h ? fit_w : fit_h;
+
+	/* The surface is in logical units, so on a scaled display it is
+	 * smaller and the scene must shrink with it: that keeps the cards
+	 * the same physical size whatever the display scale is. */
+	if (fit <= 0.0) {
+		return g_scale;
+	}
+	return g_scale > fit ? fit : g_scale;
+}
+
 void
 overview_origin(int surface_w, int surface_h, int *ox, int *oy)
 {
-	*ox = (surface_w - OVERVIEW_W) / 2;
-	*oy = (surface_h - OVERVIEW_H) / 2;
+	double scale = overview_scale(surface_w, surface_h);
+
+	*ox = (int)((surface_w - OVERVIEW_W * scale) / 2);
+	*oy = (int)((surface_h - OVERVIEW_H * scale) / 2);
 	if (*ox < 0)
 		*ox = 0;
 	if (*oy < 0)
@@ -627,8 +654,9 @@ overview_item_hit(double x, double y, int surface_w, int surface_h)
 	int ox, oy;
 
 	overview_origin(surface_w, surface_h, &ox, &oy);
-	x -= ox;
-	y -= oy;
+	double scale = overview_scale(surface_w, surface_h);
+	x = (x - ox) / scale;
+	y = (y - oy) / scale;
 	for (int id = 0; id < OV_ITEM_COUNT; id++) {
 		int rx, ry, rw, rh;
 
@@ -646,8 +674,9 @@ overview_contains(double x, double y, int surface_w, int surface_h)
 	int ox, oy;
 
 	overview_origin(surface_w, surface_h, &ox, &oy);
-	return x >= ox && x < ox + OVERVIEW_W &&
-	       y >= oy && y < oy + OVERVIEW_H;
+	double scale = overview_scale(surface_w, surface_h);
+	return x >= ox && x < ox + OVERVIEW_W * scale &&
+	       y >= oy && y < oy + OVERVIEW_H * scale;
 }
 
 void
@@ -1063,8 +1092,10 @@ void
 overview_draw(cairo_t *cr, HubState *s, int surface_w, int surface_h)
 {
 	int ox, oy;
+	double scale;
 
 	overview_origin(surface_w, surface_h, &ox, &oy);
+	scale = overview_scale(surface_w, surface_h);
 
 	/* Dark, translucent popup backdrop over the whole output. */
 	set_rgb(cr, C_BG, 0.62);
@@ -1072,6 +1103,7 @@ overview_draw(cairo_t *cr, HubState *s, int surface_w, int surface_h)
 
 	cairo_save(cr);
 	cairo_translate(cr, ox, oy);
+	cairo_scale(cr, scale, scale);
 
 	/* left rail */
 	draw_profile(cr, s, 0, 0);
