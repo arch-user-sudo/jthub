@@ -10,6 +10,10 @@
 #define OVERVIEW_W 1012
 #define OVERVIEW_H 488
 
+/* Scale the whole scene. Values > 1 enlarge the cards; the scene is
+ * shrunk to fit when it would exceed the surface. */
+void overview_set_scale(double scale);
+
 /* Button-like elements that react to the pointer. */
 enum {
 	OV_ITEM_PROFILE_THEME,
@@ -38,10 +42,6 @@ enum {
 
 /* The hub is centred on the surface; the rest is dimmed backdrop. */
 void overview_origin(int surface_w, int surface_h, int *ox, int *oy);
-
-/* Requested scale of the cards (default 1).  The scene is drawn at this
- * scale, or smaller when it would not fit the surface. */
-void overview_set_scale(double scale);
 
 /* Draw the whole scene (backdrop + cards) on a surface_w x surface_h surface. */
 void overview_draw(cairo_t *cr, HubState *s, int surface_w, int surface_h);

@@ -394,10 +394,7 @@ settings_prog(const char *home, char *buf, size_t n)
 	return prog_path("jtsettings", buf, n);
 }
 
-/* Launch the app behind a pill, or raise it if it is already open.
- * Returns true when something was actually done, so the caller can close
- * the hub out of the way. */
-static bool
+static void
 launch_app(int index)
 {
 	char accent[16];
@@ -438,7 +435,7 @@ launch_app(int index)
 		           (prog = prog_path("xterm", buf, sizeof buf))) {
 			argv[0] = (char *)prog; argv[1] = NULL;
 		} else {
-			return false;
+			return;
 		}
 		break;
 
@@ -453,14 +450,14 @@ launch_app(int index)
 
 	case 3: /* Packages - focus the open window, else launch it */
 		if (toplevel_focus("jarch"))
-			return true;
+			return;
 		if (now_ms() - last_packages_ms <= 1500)
-			return false;
+			return;
 		last_packages_ms = now_ms();
 		snprintf(buf, sizeof buf, "%s/jarch/jarch", home);
 		if (access(buf, X_OK) != 0 &&
 		    !(prog = prog_path("jarch", buf, sizeof buf)))
-			return false;
+			return;
 		n = 0;
 		argv[n++] = buf;
 		argv[n++] = accent;
@@ -471,12 +468,12 @@ launch_app(int index)
 
 	case 4: /* Settings - focus the open window, else launch it */
 		if (toplevel_focus("jtsettings"))
-			return true;
+			return;
 		if (now_ms() - last_settings_ms <= 1500)
-			return false;
+			return;
 		last_settings_ms = now_ms();
 		if (!(prog = settings_prog(home, buf, sizeof buf)))
-			return false;
+			return;
 		n = 0;
 		argv[n++] = (char *)prog;
 		argv[n++] = accent;
@@ -488,13 +485,13 @@ launch_app(int index)
 	case 5: /* Display - jtsettings' display page */
 		if (toplevel_focus("jtsettings")) {
 			app_socket_send("jtsettings", "page displays\n");
-			return true;
+			return;
 		}
 		if (now_ms() - last_display_ms <= 1500)
-			return false;
+			return;
 		last_display_ms = now_ms();
 		if (!(prog = settings_prog(home, buf, sizeof buf)))
-			return false;
+			return;
 		n = 0;
 		argv[n++] = (char *)prog;
 		argv[n++] = accent;
@@ -506,13 +503,12 @@ launch_app(int index)
 		break;
 
 	default:
-		return false;
+		return;
 	}
 	launch_argv(argv);
-	return true;
 }
 
-static bool
+static void
 launch_url(const char *url)
 {
 	char *argv[4];
@@ -521,7 +517,6 @@ launch_url(const char *url)
 	argv[1] = (char *)url;
 	argv[2] = NULL;
 	launch_argv(argv);
-	return true;
 }
 
 /* The bar owns the system-wide rainbow state: ask it, exactly like
@@ -616,7 +611,7 @@ static double g_scale = 1.0;
 void
 overview_set_scale(double scale)
 {
-	g_scale = scale > 0 ? scale : 1.0;
+	g_scale = scale > 0.0 ? scale : 1.0;
 }
 
 static double
@@ -638,10 +633,10 @@ overview_scale(int surface_w, int surface_h)
 void
 overview_origin(int surface_w, int surface_h, int *ox, int *oy)
 {
-	double scale = overview_scale(surface_w, surface_h);
+	double sc = overview_scale(surface_w, surface_h);
 
-	*ox = (int)((surface_w - OVERVIEW_W * scale) / 2);
-	*oy = (int)((surface_h - OVERVIEW_H * scale) / 2);
+	*ox = (int)((surface_w - OVERVIEW_W * sc) / 2.0);
+	*oy = (int)((surface_h - OVERVIEW_H * sc) / 2.0);
 	if (*ox < 0)
 		*ox = 0;
 	if (*oy < 0)
@@ -652,11 +647,11 @@ int
 overview_item_hit(double x, double y, int surface_w, int surface_h)
 {
 	int ox, oy;
+	double sc = overview_scale(surface_w, surface_h);
 
 	overview_origin(surface_w, surface_h, &ox, &oy);
-	double scale = overview_scale(surface_w, surface_h);
-	x = (x - ox) / scale;
-	y = (y - oy) / scale;
+	x = (x - ox) / sc;
+	y = (y - oy) / sc;
 	for (int id = 0; id < OV_ITEM_COUNT; id++) {
 		int rx, ry, rw, rh;
 
@@ -672,11 +667,12 @@ bool
 overview_contains(double x, double y, int surface_w, int surface_h)
 {
 	int ox, oy;
+	double sc = overview_scale(surface_w, surface_h);
 
 	overview_origin(surface_w, surface_h, &ox, &oy);
-	double scale = overview_scale(surface_w, surface_h);
-	return x >= ox && x < ox + OVERVIEW_W * scale &&
-	       y >= oy && y < oy + OVERVIEW_H * scale;
+	x = (x - ox) / sc;
+	y = (y - oy) / sc;
+	return x >= 0.0 && x < OVERVIEW_W && y >= 0.0 && y < OVERVIEW_H;
 }
 
 void
@@ -689,13 +685,9 @@ void
 overview_item_click(int id)
 {
 	if (id >= OV_ITEM_APP0 && id <= OV_ITEM_APP5) {
-		/* The hub has done its job once the app is up (or raised), so
-		 * get out of its way. */
-		if (launch_app(id - OV_ITEM_APP0))
-			theme_request_quit();
+		launch_app(id - OV_ITEM_APP0);
 	} else if (id >= OV_ITEM_LINK0 && id <= OV_ITEM_LINK5) {
-		if (launch_url(g_links[id - OV_ITEM_LINK0].url))
-			theme_request_quit();
+		launch_url(g_links[id - OV_ITEM_LINK0].url);
 	} else if (id == OV_ITEM_MEDIA_PREV) {
 		data_media_action(MEDIA_PREV);
 	} else if (id == OV_ITEM_MEDIA_PLAY) {
@@ -1092,10 +1084,9 @@ void
 overview_draw(cairo_t *cr, HubState *s, int surface_w, int surface_h)
 {
 	int ox, oy;
-	double scale;
+	double sc = overview_scale(surface_w, surface_h);
 
 	overview_origin(surface_w, surface_h, &ox, &oy);
-	scale = overview_scale(surface_w, surface_h);
 
 	/* Dark, translucent popup backdrop over the whole output. */
 	set_rgb(cr, C_BG, 0.62);
@@ -1103,7 +1094,7 @@ overview_draw(cairo_t *cr, HubState *s, int surface_w, int surface_h)
 
 	cairo_save(cr);
 	cairo_translate(cr, ox, oy);
-	cairo_scale(cr, scale, scale);
+	cairo_scale(cr, sc, sc);
 
 	/* left rail */
 	draw_profile(cr, s, 0, 0);

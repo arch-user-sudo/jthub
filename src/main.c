@@ -39,9 +39,11 @@ main(int argc, char **argv)
 	HUD h = { 0 };
 
 	for (int i = 1; i < argc; i++) {
-		if (!strcmp(argv[i], "--scale") && i + 1 < argc)
+		if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
 			overview_set_scale(atof(argv[++i]));
+		}
 	}
+
 	theme_init();
 	if (!hud_new(&h))
 		return 1;

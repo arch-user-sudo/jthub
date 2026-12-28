@@ -296,9 +296,8 @@ static const struct wl_pointer_listener pointer_listener = {
 	.axis_discrete = pointer_axis_discrete,
 };
 
-/* Keyboard: the hub only ever wants one key - Escape closes it.  The layer
- * surface takes the keyboard exclusively while mapped, so this listener
- * fires without a prior click. */
+/* Keyboard: the hub only ever wants one key - Escape closes it.  Focus is
+ * on-demand, so this listener only fires after the hub was clicked. */
 static void
 keyboard_keymap(void *data, struct wl_keyboard *kb, uint32_t format,
                 int fd, uint32_t size)
@@ -328,9 +327,8 @@ keyboard_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 	HUD *h = data;
 
 	(void)kb; (void)serial; (void)time;
-	/* wl_keyboard.key carries the raw evdev code (clients add the 8
-	 * offset themselves when feeding xkb): KEY_ESC is 1. */
-	if (state == WL_KEYBOARD_KEY_STATE_PRESSED && key == 1)
+	/* evdev KEY_ESC is 1; wayland key codes are evdev + 8. */
+	if (state == WL_KEYBOARD_KEY_STATE_PRESSED && key == 1 + 8)
 		h->running = false;
 }
 
@@ -474,12 +472,14 @@ layer_configure(void *data, struct zwlr_layer_surface_v1 *layer,
 		h->cbuf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32,
 		                                      h->width, h->height);
 		h->cr = cairo_create(h->cbuf);
-		cairo_font_options_t *font_opts = cairo_font_options_create();
-		cairo_font_options_set_hint_style(font_opts, CAIRO_HINT_STYLE_NONE);
-		cairo_font_options_set_hint_metrics(font_opts, CAIRO_HINT_METRICS_OFF);
-		cairo_font_options_set_antialias(font_opts, CAIRO_ANTIALIAS_GRAY);
-		cairo_set_font_options(h->cr, font_opts);
-		cairo_font_options_destroy(font_opts);
+		{
+			cairo_font_options_t *fo = cairo_font_options_create();
+			cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_NONE);
+			cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
+			cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
+			cairo_set_font_options(h->cr, fo);
+			cairo_font_options_destroy(fo);
+		}
 		h->cur = 0;
 		hud_layout(h);
 
@@ -801,7 +801,7 @@ hud_new(HUD *h)
 	 * Escape works right away.  The default input region (the whole
 	 * surface) makes outside presses land here and dismiss it. */
 	zwlr_layer_surface_v1_set_keyboard_interactivity(h->layer,
-	    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);
+	    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
 
 	wl_surface_commit(h->surface);
 
